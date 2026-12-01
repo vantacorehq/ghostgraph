@@ -30,18 +30,28 @@ def h64(s: str) -> int:
 # ---------------------------------------------------------------- sharding
 class Ring:
     def __init__(self, nodes, vnodes=128):
-        self.vnodes, self._ring = vnodes, []
-        for n in nodes:
-            self.add(n)
+        if not isinstance(vnodes, int) or vnodes < 1:
+            raise ValueError("vnodes must be a positive integer")
+        self.vnodes, self._ring, self._nodes = vnodes, [], set()
+        for node in nodes:
+            self.add(node)
 
     def add(self, node):
+        if node in self._nodes:
+            return
+        self._nodes.add(node)
         for i in range(self.vnodes):
             bisect.insort(self._ring, (h64(f"{node}#{i}"), node))
 
     def remove(self, node):
-        self._ring = [e for e in self._ring if e[1] != node]
+        if node not in self._nodes:
+            return
+        self._nodes.remove(node)
+        self._ring = [entry for entry in self._ring if entry[1] != node]
 
     def node_for(self, host):
+        if not self._ring:
+            raise LookupError("cannot route with an empty hash ring")
         return self._ring[bisect.bisect(self._ring, (h64(host), "")) % len(self._ring)][1]
 
 
@@ -71,6 +81,10 @@ class Frontier:
 # ---------------------------------------------------------------- sketches
 class Bloom:
     def __init__(self, n, fp=0.01):
+        if not isinstance(n, int) or n < 1:
+            raise ValueError("expected capacity must be a positive integer")
+        if not 0.0 < fp < 1.0:
+            raise ValueError("false-positive rate must be between 0 and 1")
         self.m = max(8, int(-n * math.log(fp) / math.log(2) ** 2))
         self.k = max(1, round(self.m / n * math.log(2)))
         self.b = bytearray((self.m + 7) // 8)
@@ -95,6 +109,8 @@ class Bloom:
 
 class HLL:
     def __init__(self, p=12):
+        if not isinstance(p, int) or not 4 <= p <= 16:
+            raise ValueError("precision p must be between 4 and 16")
         self.p, self.m = p, 1 << p
         self.r = bytearray(self.m)
 
@@ -134,6 +150,8 @@ class LSH:
     """4 bands x 16 bits: any pair with Hamming<=3 shares >=1 band exactly."""
 
     def __init__(self, bands=4):
+        if not isinstance(bands, int) or bands < 1 or 64 % bands:
+            raise ValueError("bands must be a positive divisor of 64")
         self.nb, self.w = bands, 64 // bands
         self.t, self.fp = [{} for _ in range(bands)], {}
 
@@ -141,6 +159,8 @@ class LSH:
         return [(h >> (i * self.w)) & ((1 << self.w) - 1) for i in range(self.nb)]
 
     def query(self, h, k=3):
+        if not isinstance(k, int) or not 0 <= k <= 64:
+            raise ValueError("Hamming threshold must be between 0 and 64")
         for t, key in zip(self.t, self._keys(h)):
             for doc in t.get(key, ()):
                 if hamming(h, self.fp[doc]) <= k:
@@ -148,9 +168,15 @@ class LSH:
         return None
 
     def add(self, doc, h):
+        if doc in self.fp:
+            for table, key in zip(self.t, self._keys(self.fp[doc])):
+                bucket = table.get(key, [])
+                table[key] = [item for item in bucket if item != doc]
+                if not table[key]:
+                    del table[key]
         self.fp[doc] = h
-        for t, key in zip(self.t, self._keys(h)):
-            t.setdefault(key, []).append(doc)
+        for table, key in zip(self.t, self._keys(h)):
+            table.setdefault(key, []).append(doc)
 
 
 # ---------------------------------------------------------------- graph
@@ -162,7 +188,16 @@ def _np():
 class CSRGraph:
     def __init__(self, n, src, dst):
         np = _np()
-        src, dst = np.asarray(src, np.int64), np.asarray(dst, np.int64)
+        if not isinstance(n, int) or n < 1:
+            raise ValueError("graph must contain at least one node")
+        raw_src, raw_dst = np.asarray(src), np.asarray(dst)
+        if raw_src.ndim != 1 or raw_dst.ndim != 1 or raw_src.shape != raw_dst.shape:
+            raise ValueError("source and destination arrays must be 1-D and have equal lengths")
+        if not np.issubdtype(raw_src.dtype, np.integer) or not np.issubdtype(raw_dst.dtype, np.integer):
+            raise TypeError("edge endpoints must be integers")
+        src, dst = raw_src.astype(np.int64, copy=False), raw_dst.astype(np.int64, copy=False)
+        if src.size and (src.min() < 0 or src.max() >= n or dst.min() < 0 or dst.max() >= n):
+            raise ValueError("edge endpoint is outside graph bounds")
         o = np.argsort(src, kind="stable")
         self.n, self.dst = n, dst[o]
         self.indptr = np.zeros(n + 1, np.int64)
@@ -175,6 +210,12 @@ class CSRGraph:
 
 def pagerank(g, d=0.85, tol=1e-10, max_iter=200):
     np = _np()
+    if not 0.0 <= d < 1.0:
+        raise ValueError("damping factor must be in [0, 1)")
+    if not math.isfinite(tol) or tol <= 0:
+        raise ValueError("tolerance must be finite and positive")
+    if not isinstance(max_iter, int) or max_iter < 1:
+        raise ValueError("max_iter must be a positive integer")
     n, deg = g.n, g.outdeg
     src, safe, r = np.repeat(np.arange(n), deg), np.maximum(deg, 1), np.full(n, 1.0 / n)
     for _ in range(max_iter):
