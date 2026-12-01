@@ -58,9 +58,13 @@ class Ring:
 # ---------------------------------------------------------------- frontier
 class Frontier:
     def __init__(self, delay=1.0):
+        if not math.isfinite(delay) or delay < 0:
+            raise ValueError("politeness delay must be finite and non-negative")
         self.delay, self.q, self.heap, self.sched = delay, {}, [], set()
 
     def push(self, host, url, now=0.0):
+        if not math.isfinite(now):
+            raise ValueError("frontier timestamp must be finite")
         self.q.setdefault(host, deque()).append(url)
         if host not in self.sched:
             heapq.heappush(self.heap, (now, host))
@@ -291,6 +295,16 @@ def allowed(rules, path):
 def selftest():
     import random
     np = _np()
+    try:
+        Frontier(-1)
+        raise AssertionError("negative politeness delay accepted")
+    except ValueError:
+        pass
+    try:
+        simhash("text", 0)
+        raise AssertionError("zero shingle size accepted")
+    except ValueError:
+        pass
     hosts = [f"h{i}.example" for i in range(4000)]
     r = Ring(["n1", "n2", "n3", "n4"])
     before = {h: r.node_for(h) for h in hosts}
