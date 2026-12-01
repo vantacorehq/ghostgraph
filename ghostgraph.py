@@ -137,6 +137,8 @@ _TOK = re.compile(r"\w+")
 
 
 def simhash(text, shingle=3) -> int:
+    if not isinstance(shingle, int) or shingle < 1:
+        raise ValueError("shingle size must be a positive integer")
     t = _TOK.findall(text.lower())
     v = [0] * 64
     for g in (" ".join(t[i:i + shingle]) for i in range(max(1, len(t) - shingle + 1))):
