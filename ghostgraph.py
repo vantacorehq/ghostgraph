@@ -292,6 +292,11 @@ def selftest():
     c = simhash("quantum chromodynamics describes strong interaction between quarks")
     assert hamming(a, a2) < hamming(a, c)
 
+    try:
+        CSRGraph(3, [0], [3])
+        raise AssertionError("out-of-range graph edge accepted")
+    except ValueError:
+        pass
     g = CSRGraph(4, [0, 1, 2, 3, 3], [2, 2, 0, 2, 0])
     pr = pagerank(g)
     assert abs(pr.sum() - 1) < 1e-8 and int(np.argmax(pr)) == 2
