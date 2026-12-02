@@ -271,26 +271,60 @@ def scc(g):
 
 # ---------------------------------------------------------------- robots
 def parse_robots(text, agent="*"):
-    rules, active = [], False
-    for line in text.splitlines():
-        line = line.split("#", 1)[0].strip()
-        if ":" not in line:
+    """Parse robots groups and combine all groups matching the most specific agent token."""
+    groups, agents, rules = [], [], []
+    has_directive = False
+
+    def finish():
+        if agents:
+            groups.append((tuple(agents), list(rules)))
+
+    for raw in text.splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if not line or ":" not in line:
             continue
-        k, v = (x.strip() for x in line.split(":", 1))
-        k = k.lower()
-        if k == "user-agent":
-            active = v == "*" or v.lower() == agent.lower()
-        elif active and k in ("allow", "disallow") and v:
-            rules.append((k == "allow", v))
-    return rules
+        key, value = (part.strip() for part in line.split(":", 1))
+        key = key.lower()
+        if key == "user-agent":
+            if has_directive:
+                finish()
+                agents, rules = [], []
+                has_directive = False
+            if value:
+                agents.append(value.lower())
+        elif key in ("allow", "disallow") and agents:
+            has_directive = True
+            if value:
+                rules.append((key == "allow", value))
+    finish()
+
+    token = str(agent).lower()
+    matching = [
+        (len(candidate), group_rules)
+        for group_agents, group_rules in groups
+        for candidate in group_agents
+        if candidate == "*" or (candidate and candidate in token)
+    ]
+    specific = [length for length, _ in matching if length > 1]
+    best = max(specific) if specific else 1 if any(length == 1 for length, _ in matching) else 0
+    return [rule for length, group_rules in matching if length == best for rule in group_rules]
 
 
 def allowed(rules, path):
-    best, ok_ = -1, True
-    for ok, pre in rules:
-        if path.startswith(pre) and (len(pre) > best or (len(pre) == best and ok)):
-            best, ok_ = len(pre), ok
-    return ok_
+    """Apply longest-match Allow/Disallow rules, including * wildcards and terminal $."""
+    best, result = -1, True
+    for allow, pattern in rules:
+        anchored = pattern.endswith("$")
+        body = pattern[:-1] if anchored else pattern
+        expression = "^" + re.escape(body).replace(r"\\*", ".*")
+        if anchored:
+            expression += "$"
+        if re.search(expression, path) is None:
+            continue
+        specificity = len(body.replace("*", ""))
+        if specificity > best or (specificity == best and allow):
+            best, result = specificity, allow
+    return result
 
 
 # ---------------------------------------------------------------- selftest
