@@ -316,7 +316,7 @@ def allowed(rules, path):
     for allow, pattern in rules:
         anchored = pattern.endswith("$")
         body = pattern[:-1] if anchored else pattern
-        expression = "^" + re.escape(body).replace(r"\\*", ".*")
+        expression = "^" + re.escape(body).replace(r"\*", ".*")
         if anchored:
             expression += "$"
         if re.search(expression, path) is None:
