@@ -1,5 +1,6 @@
 """Regression tests for deterministic graph and crawling primitives."""
 import pytest
+import numpy as np
 
 import ghostgraph as gg
 
@@ -54,7 +55,7 @@ def test_robots_supports_wildcard_and_end_anchor():
 
 
 def test_pagerank_rejects_invalid_parameters():
-    graph = gg.CSRGraph(1, [], [])
+    graph = gg.CSRGraph(1, np.array([], dtype=np.int64), np.array([], dtype=np.int64))
     with pytest.raises(ValueError):
         gg.pagerank(graph, d=1.0)
     with pytest.raises(ValueError):
