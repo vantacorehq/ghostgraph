@@ -68,6 +68,10 @@ def test_pagerank_rejects_invalid_parameters():
         gg.pagerank(graph, d=True)
     with pytest.raises(ValueError):
         gg.pagerank(graph, tol=float("nan"))
+    with pytest.raises(ValueError):
+        gg.pagerank(graph, tol=True)
+    with pytest.raises(ValueError):
+        gg.pagerank(graph, tol="1e-6")
 
 
 def test_csr_graph_rejects_non_integer_endpoints():
