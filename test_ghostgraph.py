@@ -16,6 +16,10 @@ def test_frontier_rejects_non_finite_clock_values():
     frontier = gg.Frontier(1.0)
     with pytest.raises(ValueError):
         frontier.push("example.com", "/", float("nan"))
+    with pytest.raises(ValueError):
+        frontier.pop_ready(float("inf"))
+    with pytest.raises(ValueError):
+        gg.Frontier(True)
 
 
 def test_bloom_and_hll_basic_contracts():
@@ -58,6 +62,10 @@ def test_pagerank_rejects_invalid_parameters():
     graph = gg.CSRGraph(1, np.array([], dtype=np.int64), np.array([], dtype=np.int64))
     with pytest.raises(ValueError):
         gg.pagerank(graph, d=1.0)
+    with pytest.raises(ValueError):
+        gg.pagerank(graph, d=float("nan"))
+    with pytest.raises(ValueError):
+        gg.pagerank(graph, d=True)
     with pytest.raises(ValueError):
         gg.pagerank(graph, tol=float("nan"))
 
