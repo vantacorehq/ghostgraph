@@ -220,7 +220,12 @@ def pagerank(g, d=0.85, tol=1e-10, max_iter=200):
     np = _np()
     if isinstance(d, bool) or not isinstance(d, (int, float)) or not math.isfinite(d) or not 0.0 <= d < 1.0:
         raise ValueError("damping factor must be finite and in [0, 1)")
-    if isinstance(tol, bool) or not isinstance(tol, (int, float)) or not math.isfinite(tol) or tol <= 0:
+    if (
+        isinstance(tol, bool)
+        or not isinstance(tol, (int, float))
+        or not math.isfinite(tol)
+        or tol <= 0
+    ):
         raise ValueError("tolerance must be finite and positive")
     if not isinstance(max_iter, int) or isinstance(max_iter, bool) or max_iter < 1:
         raise ValueError("max_iter must be a positive integer")
