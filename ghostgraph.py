@@ -81,6 +81,9 @@ class Frontier:
             heapq.heappush(self.heap, (now + self.delay, host))
         else:
             self.sched.discard(host)
+            # A crawler may visit an unbounded number of hosts over its lifetime.
+            # Drop empty queues so completed hosts do not accumulate forever.
+            del self.q[host]
         return host, url
 
 
