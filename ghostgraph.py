@@ -30,7 +30,7 @@ def h64(s: str) -> int:
 # ---------------------------------------------------------------- sharding
 class Ring:
     def __init__(self, nodes, vnodes=128):
-        if not isinstance(vnodes, int) or vnodes < 1:
+        if not isinstance(vnodes, int) or isinstance(vnodes, bool) or vnodes < 1:
             raise ValueError("vnodes must be a positive integer")
         self.vnodes, self._ring, self._nodes = vnodes, [], set()
         for node in nodes:
@@ -58,12 +58,12 @@ class Ring:
 # ---------------------------------------------------------------- frontier
 class Frontier:
     def __init__(self, delay=1.0):
-        if not math.isfinite(delay) or delay < 0:
+        if isinstance(delay, bool) or not isinstance(delay, (int, float)) or not math.isfinite(delay) or delay < 0:
             raise ValueError("politeness delay must be finite and non-negative")
         self.delay, self.q, self.heap, self.sched = delay, {}, [], set()
 
     def push(self, host, url, now=0.0):
-        if not math.isfinite(now):
+        if isinstance(now, bool) or not isinstance(now, (int, float)) or not math.isfinite(now):
             raise ValueError("frontier timestamp must be finite")
         self.q.setdefault(host, deque()).append(url)
         if host not in self.sched:
@@ -71,6 +71,8 @@ class Frontier:
             self.sched.add(host)
 
     def pop_ready(self, now):
+        if isinstance(now, bool) or not isinstance(now, (int, float)) or not math.isfinite(now):
+            raise ValueError("frontier timestamp must be finite")
         if not self.heap or self.heap[0][0] > now:
             return None
         _, host = heapq.heappop(self.heap)
@@ -85,7 +87,7 @@ class Frontier:
 # ---------------------------------------------------------------- sketches
 class Bloom:
     def __init__(self, n, fp=0.01):
-        if not isinstance(n, int) or n < 1:
+        if not isinstance(n, int) or isinstance(n, bool) or n < 1:
             raise ValueError("expected capacity must be a positive integer")
         if not 0.0 < fp < 1.0:
             raise ValueError("false-positive rate must be between 0 and 1")
@@ -137,7 +139,7 @@ _TOK = re.compile(r"\w+")
 
 
 def simhash(text, shingle=3) -> int:
-    if not isinstance(shingle, int) or shingle < 1:
+    if not isinstance(shingle, int) or isinstance(shingle, bool) or shingle < 1:
         raise ValueError("shingle size must be a positive integer")
     t = _TOK.findall(text.lower())
     v = [0] * 64
@@ -156,7 +158,7 @@ class LSH:
     """4 bands x 16 bits: any pair with Hamming<=3 shares >=1 band exactly."""
 
     def __init__(self, bands=4):
-        if not isinstance(bands, int) or bands < 1 or 64 % bands:
+        if not isinstance(bands, int) or isinstance(bands, bool) or bands < 1 or 64 % bands:
             raise ValueError("bands must be a positive divisor of 64")
         self.nb, self.w = bands, 64 // bands
         self.t, self.fp = [{} for _ in range(bands)], {}
@@ -165,7 +167,7 @@ class LSH:
         return [(h >> (i * self.w)) & ((1 << self.w) - 1) for i in range(self.nb)]
 
     def query(self, h, k=3):
-        if not isinstance(k, int) or not 0 <= k <= 64:
+        if not isinstance(k, int) or isinstance(k, bool) or not 0 <= k <= 64:
             raise ValueError("Hamming threshold must be between 0 and 64")
         for t, key in zip(self.t, self._keys(h)):
             for doc in t.get(key, ()):
@@ -194,7 +196,7 @@ def _np():
 class CSRGraph:
     def __init__(self, n, src, dst):
         np = _np()
-        if not isinstance(n, int) or n < 1:
+        if not isinstance(n, int) or isinstance(n, bool) or n < 1:
             raise ValueError("graph must contain at least one node")
         raw_src, raw_dst = np.asarray(src), np.asarray(dst)
         if raw_src.ndim != 1 or raw_dst.ndim != 1 or raw_src.shape != raw_dst.shape:
@@ -216,11 +218,11 @@ class CSRGraph:
 
 def pagerank(g, d=0.85, tol=1e-10, max_iter=200):
     np = _np()
-    if not 0.0 <= d < 1.0:
-        raise ValueError("damping factor must be in [0, 1)")
+    if isinstance(d, bool) or not isinstance(d, (int, float)) or not math.isfinite(d) or not 0.0 <= d < 1.0:
+        raise ValueError("damping factor must be finite and in [0, 1)")
     if not math.isfinite(tol) or tol <= 0:
         raise ValueError("tolerance must be finite and positive")
-    if not isinstance(max_iter, int) or max_iter < 1:
+    if not isinstance(max_iter, int) or isinstance(max_iter, bool) or max_iter < 1:
         raise ValueError("max_iter must be a positive integer")
     n, deg = g.n, g.outdeg
     src, safe, r = np.repeat(np.arange(n), deg), np.maximum(deg, 1), np.full(n, 1.0 / n)
