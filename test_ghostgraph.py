@@ -12,6 +12,18 @@ def test_hash_ring_rejects_empty_route_and_is_stable():
     assert ring.node_for("example.com") == ring.node_for("example.com")
 
 
+def test_frontier_releases_empty_host_queues_and_can_reschedule():
+    frontier = gg.Frontier(0.0)
+    frontier.push("one.example", "/first")
+    assert frontier.pop_ready(0.0) == ("one.example", "/first")
+    assert "one.example" not in frontier.q
+    assert "one.example" not in frontier.sched
+
+    frontier.push("one.example", "/again")
+    assert frontier.pop_ready(0.0) == ("one.example", "/again")
+    assert "one.example" not in frontier.q
+
+
 def test_frontier_rejects_non_finite_clock_values():
     frontier = gg.Frontier(1.0)
     with pytest.raises(ValueError):
